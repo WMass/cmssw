@@ -23,16 +23,19 @@ ALCARECOTkAlJpsiMuMuDCSFilter = DPGAnalysis.Skims.skim_detstatus_cfi.dcsstatus.c
 
 import Alignment.CommonAlignmentProducer.TkAlMuonSelectors_cfi
 ALCARECOTkAlJpsiMuMuGoodMuons = Alignment.CommonAlignmentProducer.TkAlMuonSelectors_cfi.TkAlGoodIdMuonSelector.clone()
+# Loose muon id (same as the TkAlJpsiX J/psi-only channel); the tight
+# selector above is kept for the HI clone of this stream.
+ALCARECOTkAlJpsiMuMuLooseMuons = Alignment.CommonAlignmentProducer.TkAlMuonSelectors_cfi.TkAlLooseIdMuonSelector.clone()
 
 # Build the J/psi candidate collection upstream of AlignmentTrackSelector so
 # the candidate object survives downstream (V0-pattern, mirrors KsToPiPi).
 # All passing pairs are emitted (not the one-best of the legacy
 # AlignmentTwoBodyDecayTrackSelector); per-pair charge & mass cuts here mirror
 # the legacy TwoBodyDecaySelector configuration. Muon-id filter (replacing
-# applyGlobalMuonFilter) is enforced via muonSrc.
+# applyGlobalMuonFilter) is enforced via muonSrc (loose muon id).
 ALCARECOTkAlJpsiMuMuCandidates = cms.EDProducer('TwoBodyDecayCandidateProducer',
     src     = cms.InputTag('generalTracks'),
-    muonSrc = cms.InputTag('ALCARECOTkAlJpsiMuMuGoodMuons'),
+    muonSrc = cms.InputTag('ALCARECOTkAlJpsiMuMuLooseMuons'),
     minMass        = cms.double(2.7),  ## GeV
     maxMass        = cms.double(3.4),  ## GeV
     daughterMass   = cms.double(0.105),
@@ -80,22 +83,61 @@ ALCARECOTkAlJpsiMuMu.GlobalSelector.applyIsolationtest    = False
 # candidate -> daughter -> track without dereferencing generalTracks.
 # Candidates whose daughters were dropped by AlignmentTrackSelector are
 # silently removed.
+# The legs are reco::ShallowCloneCandidates whose master is the relinked muon
+# (ALCARECOTkAlJpsiMuMuMuons below); leg.masterClone()->track() is the
+# cloned track.
 ALCARECOTkAlJpsiMuMuResonances = cms.EDProducer('VertexCompositeCandidateRemapper',
     srcCandidates      = cms.InputTag('ALCARECOTkAlJpsiMuMuCandidates'),
     selectedTracks     = cms.InputTag('ALCARECOTkAlJpsiMuMu'),
     intermediateTracks = cms.InputTag('ALCARECOTkAlJpsiMuMuTracks'),
     originalIndexMap   = cms.InputTag('ALCARECOTkAlJpsiMuMu', 'originalIndex'),
+    muonAssociation    = cms.InputTag('ALCARECOTkAlJpsiMuMuMuons', 'trackToMuon'),
+)
+
+# dE/dx value maps projected onto the cloned track collection, mirroring the
+# J/psi+X and V0 stream persist policy.
+from Alignment.CommonAlignmentProducer.alcaDedxJointEstimator_cfi import alcaDedxJointEstimator
+ALCARECOTkAlJpsiMuMuDeDxHarmonic2 = cms.EDProducer('DeDxValueMapProjector',
+    selectedTracks     = cms.InputTag('ALCARECOTkAlJpsiMuMu'),
+    intermediateTracks = cms.InputTag('ALCARECOTkAlJpsiMuMuTracks'),
+    sourceTracks       = cms.InputTag('generalTracks'),
+    sourceValueMap     = cms.InputTag('dedxHarmonic2'),
+    originalIndexMap   = cms.InputTag('ALCARECOTkAlJpsiMuMu', 'originalIndex'),
+)
+ALCARECOTkAlJpsiMuMuDeDxPixelHarmonic2 = ALCARECOTkAlJpsiMuMuDeDxHarmonic2.clone(
+    sourceValueMap = cms.InputTag('dedxPixelHarmonic2'),
+)
+ALCARECOTkAlJpsiMuMuDeDxAllHarmonic2 = ALCARECOTkAlJpsiMuMuDeDxHarmonic2.clone(
+    sourceValueMap = cms.InputTag('alcaDedxJointEstimator'),
+)
+
+# Loose muons with innerTrack re-pointed to the cloned tracks and the
+# standalone/global/TeV-refit tracks cloned alongside, plus the
+# track -> muon association (instance "trackToMuon").
+from Alignment.AlCaRecoMuons.AlCaRecoMuonRelinker_cfi import AlCaRecoMuonRelinker
+ALCARECOTkAlJpsiMuMuMuons = AlCaRecoMuonRelinker.clone(
+    muons          = 'ALCARECOTkAlJpsiMuMuLooseMuons',
+    selectedTracks = 'ALCARECOTkAlJpsiMuMu',
 )
 
 seqALCARECOTkAlJpsiMuMu = cms.Sequence(
     ALCARECOTkAlJpsiMuMuHLT +
     ALCARECOTkAlJpsiMuMuDCSFilter +
-    ALCARECOTkAlJpsiMuMuGoodMuons +
+    ALCARECOTkAlJpsiMuMuLooseMuons +
     ALCARECOTkAlJpsiMuMuCandidates +
     ALCARECOTkAlJpsiMuMuTracks +
     ALCARECOTkAlJpsiMuMu +
-    ALCARECOTkAlJpsiMuMuResonances
+    ALCARECOTkAlJpsiMuMuMuons +
+    ALCARECOTkAlJpsiMuMuResonances +
+    alcaDedxJointEstimator +
+    ALCARECOTkAlJpsiMuMuDeDxHarmonic2 +
+    ALCARECOTkAlJpsiMuMuDeDxPixelHarmonic2 +
+    ALCARECOTkAlJpsiMuMuDeDxAllHarmonic2
 )
+
+# MiniAOD trigger objects (slimmedPatTrigger) for the accepted events
+from Alignment.CommonAlignmentProducer.TkAlTriggerObjects_cff import *
+seqALCARECOTkAlJpsiMuMu += seqTkAlTriggerObjects
 
 ## customizations for the pp_on_AA eras
 from Configuration.Eras.Modifier_pp_on_XeXe_2017_cff import pp_on_XeXe_2017
