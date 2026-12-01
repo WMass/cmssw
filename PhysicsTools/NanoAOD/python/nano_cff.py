@@ -366,7 +366,8 @@ CVH_CORRECTION_MODEL = "module"
 CVH_OPERA_VERSION = "170812"
 # the TkAlJpsiX joint fits of alcareco_nano_cff (<prefix>Cvh<key>) too
 _CVH_REFITS = ("trackrefit", "trackrefitideal", "trackrefitbs", "trackrefitdimuon",
-               "bToJpsiKCvh", "bToJpsiKCvhIdeal", "bToJpsiKCvhCons")
+               "bToJpsiKCvh", "bToJpsiKCvhIdeal", "bToJpsiKCvhCons",
+               "bToJpsiKKaonCvh", "bToJpsiKKaonCvhIdeal", "bToJpsiKMuonCvh")
 
 
 def _cvhSimGeometry(process):

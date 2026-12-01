@@ -7,7 +7,8 @@ The event content, the sequences and nanoAOD_customizeCommon are those of alcare
 import FWCore.ParameterSet.Config as cms
 from PhysicsTools.NanoAOD.common_cff import Var, ExtVar
 from PhysicsTools.NanoAOD.alcareco_nano_cff import (muonIP, muonTable, nanoAOD_alcareco, _trackTableVariables,
-                                                     _calibParmCatalogTable, _isMC, _replace)
+                                                     _calibParmCatalogTable, _isMC, _replace,
+                                                     trackrefit as _trackRefit, trackrefitideal as _trackRefitIdeal)
 
 
 # --- B+ -> J/psi K+ in the TkAlJpsiX of WMass/cmssw#54 -------------------------------
@@ -19,8 +20,8 @@ from PhysicsTools.NanoAOD.alcareco_nano_cff import (muonIP, muonTable, nanoAOD_a
 # (ALCARECOTkAlJpsiX) with their dE/dx, and the relinked muons (ALCARECOTkAlJpsiXMuons).
 # The plain RecoChargedCandidate muon legs of the earlier #54 builds are read too.
 # nanoAOD_alcarecoWMassTkAlJpsiX writes, on top of the event tables of _wmassAlcareco:
-#   * Muon: the PAT Muon table of the relinked muons, as for TkAlJpsiMuMu but without
-#     the single-track CVH refits, which the J/psi NanoAOD has (_muonTablesFromMuons);
+#   * Muon: the PAT Muon table of the relinked muons with their single-track CVH
+#     refits (cvh*, in MC also cvhideal*), as for TkAlJpsiMuMu (_muonTablesFromMuons);
 #   * Track: every stored track, with the track columns of the Muon table on the
 #     tracks (no CVH refit), the dE/dx, the row of the track's muon and the impact
 #     parameters wrt the vertex it belongs to;
@@ -31,8 +32,13 @@ from PhysicsTools.NanoAOD.alcareco_nano_cff import (muonIP, muonTable, nanoAOD_a
 #         full precision, the vertex geometry, and the reference-point Jacobian (the
 #         content from which the corrections are applied) as vector columns, as
 #         Muon_cvhJacRef; in MC also with the ideal geometry (cvhideal*), as #55;
-#       - the Kalman vertex fit of the raw dimuon (kvfDimuon*), and with
-#         kvfColumns=True also that of the raw B (kvf*);
+#       - the single-track CVH refit of the kaon leg (kaonCvh*, in MC also kaonCvhideal*),
+#         with its Jacobian, so that the B can also be built from three independent
+#         refits (the muons: Muon_cvh* of mu0Idx, mu1Idx);
+#       - the Kalman vertex fit, with the J/psi mass constraint, of the single-track
+#         refits of the three legs (kvfCvh*: mass, vertex probability, flight geometry),
+#         selection variables independent of the joint fit; the Kalman vertex fit of
+#         the raw dimuon (kvfDimuon*), and with kvfColumns=True that of the raw B (kvf*);
 #       - the rows of the legs in Muon and Track and, in MC, the generator match
 #         (gen*, the legs' gen*), indices into GenPart;
 #   * MC: GenPart keeps the full decay trees of the b hadrons, at full precision.
@@ -57,6 +63,8 @@ _JPSIX_CHANNELS = {
 # Random-number seeds of the joint fits <prefix>Cvh<key> (nano_cff._CVH_REFITS lists
 # their labels, so that setup3DFieldForRefit configures them)
 _JOINT_FIT_SEEDS = (("", 523456789), ("Ideal", 623456789), ("Cons", 723456789))
+# ... and of the single-track refits of the legs, <prefix><Leg>Cvh<key> (also in _CVH_REFITS)
+_LEG_REFIT_SEEDS = (("KaonCvh", 813456789), ("KaonCvhIdeal", 833456789), ("MuonCvh", 853456789))
 # Width of the B mass constraint (the all-constraints pass), GeV. Not the natural
 # width (~4e-13): far below the ~20 MeV resolution, so effectively hard, but
 # numerically sane. The J/psi constraint keeps its natural width (9.29e-5, the
@@ -201,7 +209,13 @@ def _jpsiXChannel(process, task, isMC, channel, calib, jpsiConstrained, kvfColum
     # runCvhBplusJpsiK.py (dR < 0.02, no relative-pT window, all legs to one ancestor).
     _replace(process, task, fit, cms.EDProducer("JpsiXKinematicFitProducer",
         src = candTag,
-        refitLegs = cms.VPSet(),
+        # the refit arm: the legs of the single-track refits below
+        refitLegs = cms.VPSet(
+            cms.PSet(tracks = cms.InputTag(prefix + "MuonCvh", "refit"), refitOk = cms.InputTag(prefix + "MuonCvh", "refitOk"),
+                     candIdx = cms.InputTag(prefix + "MuonTracks", "candIdx"), leafIdx = cms.InputTag(prefix + "MuonTracks", "leafIdx")),
+            cms.PSet(tracks = cms.InputTag(prefix + "KaonCvh", "refit"), refitOk = cms.InputTag(prefix + "KaonCvh", "refitOk"),
+                     candIdx = cms.InputTag(prefix + "KaonTracks", "candIdx"), leafIdx = cms.InputTag(prefix + "KaonTracks", "leafIdx")),
+        ),
         jpsiConstraint = cms.string("inFit"),
         jpsiMass = cms.double(3.0969),
         maxChi2 = cms.double(-1.),
@@ -279,6 +293,71 @@ def _jpsiXChannel(process, task, isMC, channel, calib, jpsiConstrained, kvfColum
             # on the path, not in the task (see nanoAOD_alcareco)
             process.nanoAOD_step += getattr(process, prefix + "ParmCatalogTable")
 
+    # Single-track CVH refits of the legs, as the Muon table's (the muons) with the
+    # mass hypothesis of the leg: per candidate, the hadron leg (one per candidate, so
+    # its columns extend the candidate table) and, for the Kalman vertex fit of the
+    # refitted legs, the two muon legs. In MC the hadron leg also with the ideal geometry.
+    _replace(process, task, prefix + "KaonTracks", cms.EDProducer("CandidateLeafTrackProducer",
+        src = candTag, mode = cms.string("bachelor")))
+    _replace(process, task, prefix + "MuonTracks", cms.EDProducer("CandidateLeafTrackProducer",
+        src = candTag, mode = cms.string("jpsi")))
+    legRefits = [("KaonCvh", "kaonCvh", _trackRefit, "kaon", "KaonTracks"),
+                 ("MuonCvh", None, _trackRefit, "mu", "MuonTracks")]
+    if isMC:
+        legRefits.insert(1, ("KaonCvhIdeal", "kaonCvhideal", _trackRefitIdeal, "kaon", "KaonTracks"))
+    hadronExt, hadronVec = cms.PSet(), cms.PSet()
+    for key, cp, base, particle, tracks in legRefits:
+        label = prefix + key
+        # keyed to the leg tracks: the Muon table's refits (the same module objects)
+        # are switched to the muon association by _muonTablesFromMuons
+        _replace(process, task, label, base.clone(
+            src = cms.InputTag(prefix + tracks),
+            doMuonAssoc = False,
+            trackKeyedOutputs = cms.bool(True),
+            trackParticleName = cms.string(particle),
+            emitRefitTracks = cms.bool(key != "KaonCvhIdeal"),
+        ))
+        setattr(process.RandomNumberGeneratorService, label, cms.PSet(
+            initialSeed = cms.untracked.uint32(dict(_LEG_REFIT_SEEDS)[key]),
+            engineName = cms.untracked.string("HepJamesRandom"),
+        ))
+        if cp is None:
+            continue
+        what = "single-track CVH refit of the %s leg%s" % (hadron.lower(), " (ideal geometry)" if "Ideal" in key else "")
+        for col, src, kind, doc, prec in (("Pt", "corPt", float, "pt", -1), ("Eta", "corEta", float, "eta", -1),
+                                          ("Phi", "corPhi", float, "phi", -1), ("Charge", "corCharge", int, "charge", None),
+                                          ("Dxy", "corDxy", float, "dxy wrt the beam spot", 12),
+                                          ("Dz", "corDz", float, "dz wrt the beam spot", 12),
+                                          ("Edmval", "edmval", float, "estimated distance to minimum", 10),
+                                          ("NValidHits", "nValidHits", int, "valid hits", None),
+                                          ("NValidPixelHits", "nValidPixelHits", int, "valid pixel hits", None)):
+            setattr(hadronExt, cp + col, ExtVar(cms.InputTag(label, src), kind, doc="%s: %s (-99 = no fit)" % (what, doc),
+                                                 **({} if prec is None else {"precision": prec})))
+        setattr(hadronVec, cp + "GlobalIdxs", ExtVar(cms.InputTag(label, "globalIdxs"), "std::vector<int>",
+                doc="global correction-parameter indices of %sJacRef" % cp, precision=16))
+        setattr(hadronVec, cp + "JacRef", ExtVar(cms.InputTag(label, "jacRef"), "std::vector<float>",
+                doc="%s: d(qop, lambda, phi)/d(globalparms)" % what, precision=12))
+        setattr(hadronVec, cp + "MomCov", ExtVar(cms.InputTag(label, "momCov"), "std::vector<float>",
+                doc="%s: covariance of qop, lambda, phi" % what, precision=12))
+    # the hadron-leg columns extend the candidate table: one leg per candidate, in its order
+    _replace(process, task, prefix + "KaonCvhTable", cms.EDProducer("SimpleTrackFlatTableProducer",
+        src = cms.InputTag(prefix + "KaonTracks"),
+        cut = cms.string(""),
+        name = cms.string(name),
+        doc = cms.string("single-track CVH refit of the %s leg of the %s candidates" % (hadron.lower(), desc)),
+        singleton = cms.bool(False),
+        extension = cms.bool(True),
+        variables = cms.PSet(),
+        externalVariables = hadronExt,
+    ))
+    _replace(process, task, prefix + "KaonCvhVecVarsTable", cms.EDProducer("FlattenedTrackValueMapVectorTableProducer",
+        name = cms.string(name),
+        src = cms.InputTag(prefix + "KaonTracks"),
+        cut = cms.string(""),
+        doc = cms.string("single-track CVH refit payload of the %s leg of the %s candidates" % (hadron.lower(), desc)),
+        variables = hadronVec,
+    ))
+
     _replace(process, task, legs, cms.EDProducer("CandidateLeafTrackIndexProducer",
         src = candTag,
         trackSrc = cms.InputTag(_JPSIX_TRACKS),
@@ -294,6 +373,16 @@ def _jpsiXChannel(process, task, isMC, channel, calib, jpsiConstrained, kvfColum
                           ("kvfDimuonSxy", "rawDimuonSxy", "dimuon transverse flight significance wrt the beam spot"),
                           ("kvfDimuonSl3d", "rawDimuonSl3d", "dimuon 3D flight significance wrt the closest-z primary vertex")):
         setattr(ev, col, ExtVar(cms.InputTag(fit, src), float, doc="Kalman vertex fit of the raw muon tracks: " + doc, precision=-1))
+    kvfCvhGeom = prefix + "VtxGeomKvfCvh"
+    _replace(process, task, kvfCvhGeom, vertexGeometry(fit, "ref", cms.InputTag(fit, "refFitOk")))
+    for col, src, doc in (("kvfCvhMass", "refFitMass", "mass"), ("kvfCvhMassErr", "refFitMassErr", "mass uncertainty"),
+                          ("kvfCvhPt", "refFitPt", "pt"), ("kvfCvhVtxChi2", "refFitVtxChi2", "vertex chi2"),
+                          ("kvfCvhVtxProb", "refFitVtxProb", "vertex probability")):
+        setattr(ev, col, ExtVar(cms.InputTag(fit, src), float, doc="Kalman vertex fit of the single-track CVH refits of the legs, J/psi mass constraint: " + doc, precision=-1))
+    setattr(ev, "kvfCvhOk", ExtVar(cms.InputTag(fit, "refFitOk"), "int16", doc="1 = the Kalman vertex fit of the refitted legs succeeded"))
+    for col, src in (("kvfCvhAlphaBS", "alphaBS"), ("kvfCvhLxy", "lxy"), ("kvfCvhSxy", "sxy"), ("kvfCvhL3d", "l3d"),
+                     ("kvfCvhSl3d", "sl3d"), ("kvfCvhAlpha3dPV", "alpha3dPV")):
+        setattr(ev, col, ExtVar(cms.InputTag(kvfCvhGeom, src), float, doc="Kalman vertex fit of the refitted legs: " + src, precision=12))
     if kvfColumns:
         kvfGeom = prefix + "VtxGeomKvf"
         _replace(process, task, kvfGeom, vertexGeometry(fit, "raw", cms.InputTag(fit, "rawFitOk")))
@@ -351,15 +440,15 @@ def _jpsiXChannel(process, task, isMC, channel, calib, jpsiConstrained, kvfColum
 
 def nanoAOD_alcarecoJpsiX(process, channel="BPlus", calib=False, jpsiConstrained=False, kvfColumns=False):
     """The TkAlJpsiX ALCARECO of WMass/cmssw#54, channel `channel` (BPlus): the
-    #54 J/psi event content with the PAT Muon table of the relinked muons (no CVH
-    refit), the Track table and the candidate table (see above). calib=True adds the
+    #54 J/psi event content with the PAT Muon table of the relinked muons and their
+    CVH refits, the Track table and the candidate table (see above). calib=True adds the
     J/psi-constrained joint fit with the global-fit payload and the parameter catalog;
     jpsiConstrained=True the J/psi-constrained joint fit without the payload;
     kvfColumns=True the Kalman vertex fit of the raw B."""
     if channel not in _JPSIX_CHANNELS:
         raise RuntimeError("nanoAOD_alcarecoJpsiX: unknown channel %r (expected one of %s)"
                            % (channel, ", ".join(sorted(_JPSIX_CHANNELS))))
-    nanoAOD_alcareco(process, _JPSIX_SKIM, alcareco="wmass", muonCvh=False)
+    nanoAOD_alcareco(process, _JPSIX_SKIM, alcareco="wmass", muonCvh=True)
     isMC = _isMC(process)
     task = process.alcarecoNanoTaskMC if isMC else process.alcarecoNanoTask
     _replace(process, task, "jpsiXTrackIP", _jpsiXTrackIP.clone())
