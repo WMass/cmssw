@@ -7,7 +7,7 @@
 # reco::Muon, PF candidates, jets or trigger objects. Hence:
 #   * the Muon table has one row per AlCaReco track (all muon tracks by the
 #     skim's selection) and the columns of the MiniAOD NanoAOD's Muon table
-#     that the track determines: kinematics (muon mass and pdgId), ptErr,
+#     that the track determines: kinematics (and the muon pdgId; no mass column), ptErr,
 #     tightCharge, impact parameters (pat::Muon definitions), the beam-spot
 #     constrained pT, hit counts, quality, algorithm, the track covariance
 #     elements, and all CVH columns (cvh*, in MC also cvhideal*, and the
@@ -107,7 +107,7 @@ _e = _muons.muonTable.externalVariables
 
 def _trackTableVariables(**speciesVars):
     """The columns of the MiniAOD NanoAOD's Muon table that a track determines, for a
-    table on reco::Tracks; `speciesVars` (the mass and pdgId of a species
+    table on reco::Tracks; `speciesVars` (the pdgId of a species
     hypothesis) follow phi."""
     return cms.PSet(
         pt = _v.pt.clone(),
@@ -137,7 +137,6 @@ muonTable = cms.EDProducer("SimpleTrackFlatTableProducer",
     singleton = cms.bool(False),
     extension = cms.bool(False),
     variables = _trackTableVariables(
-        mass = _muonVar("mass", "0.1056583755"),
         pdgId = _muonVar("pdgId", "-13*charge"),
     ),
     externalVariables = cms.PSet(
@@ -404,9 +403,10 @@ _alcarecoMuonBSConstrain = _muons.muonBSConstrain.clone(src = "alcarecoPatMuons"
                                                      vertices = cms.InputTag("offlinePrimaryVertices"))
 
 # The MiniAOD table without the columns from PF candidates (mini-isolation and
-# the isolation IDs built on it), jets and the lepton MVAs
+# the isolation IDs built on it), jets and the lepton MVAs, and without the mass
+# (a constant of the species, rounded by its precision; pdgId gives the species)
 _NO_ALCARECO_VARS = ("miniPFRelIso_chg", "miniPFRelIso_all", "miniIsoId", "multiIsoId", "puppiIsoId",
-                     "jetRelIso", "jetPtRelv2", "jetDF", "jetNDauCharged", "mvaMuID", "mvaMuID_WP")
+                     "jetRelIso", "jetPtRelv2", "jetDF", "jetNDauCharged", "mvaMuID", "mvaMuID_WP", "mass")
 _ALCARECO_EXT_VARS = ("bsConstrainedPt", "bsConstrainedPtErr", "bsConstrainedChi2")
 _alcarecoPatMuonTable = _muons.muonTable.clone(
     src = "alcarecoPatMuons",
@@ -569,15 +569,15 @@ def _isJpsiX(process):
 # CVH directions with no relative-pT cut. The generator record is the gun pair,
 # and the pileup summary is slimmedAddPileupInfo.
 # Per species: the refit's particle (mass and, for hadrons, the nuclear-elastic
-# family), the gen match and the table's mass and pdgId. The table is named
+# family), the gen match and the table's pdgId. The table is named
 # Track, since it holds pions and kaons too.
 _GUN_TRACKS = "genMatchedTracks"
 _GUN_SPECIES = {
-    # species: (refit particle, |pdgId|, sign of pdgId for a positive charge, mass, candidate type)
-    "MuGun": ("mu", 13, -1, "0.1056583755", "mu+"),
-    "PiGun": ("pi", 211, 1, "0.13957039", "pi+"),
-    "KGun": ("kaon", 321, 1, "0.493677", "K+"),
-    "PGun": ("proton", 2212, 1, "0.93827208943", "p+"),
+    # species: (refit particle, |pdgId|, sign of pdgId for a positive charge, candidate type)
+    "MuGun": ("mu", 13, -1, "mu+"),
+    "PiGun": ("pi", 211, 1, "pi+"),
+    "KGun": ("kaon", 321, 1, "K+"),
+    "PGun": ("proton", 2212, 1, "p+"),
 }
 
 
@@ -589,7 +589,7 @@ def nanoAOD_alcarecoGun(process, species):
                            % (species, ", ".join(sorted(_GUN_SPECIES))))
     if not _isMC(process):
         raise RuntimeError("nanoAOD_alcarecoGun: the gun ALCARECO is MC, use alcarecoNanoSequenceMC")
-    particle, pdgId, sign, mass, candType = _GUN_SPECIES[species]
+    particle, pdgId, sign, candType = _GUN_SPECIES[species]
     tracks = cms.InputTag(_GUN_TRACKS)
     doc = "tracks matched to the %s gun particles (%s), all of the cone" % (species, _GUN_TRACKS)
     for label in _trackConsumers:
@@ -604,8 +604,6 @@ def nanoAOD_alcarecoGun(process, species):
     for label in ("muonTable", "muonExternalVecVarsTable", "muonExternalVecVarsMCTable"):
         if hasattr(process, label):
             getattr(process, label).doc = doc
-    process.muonTable.variables.mass.expr = mass
-    process.muonTable.variables.mass.doc = "%s mass" % particle
     process.muonTable.variables.pdgId.expr = "%d*charge" % (sign * pdgId)
     process.muonTable.variables.pdgId.doc = "PDG code of the gun species, signed by the track charge"
     process.muonCands.particleType = candType
