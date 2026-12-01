@@ -22,9 +22,12 @@
 // of its master muon, for a plain RecoChargedCandidate leg the key that the
 // track -> muon association `muonAssociation` gives its track (-1 if neither
 // leads into `muonSrc`). A table made 1:1 from `muonSrc` (no cut) has the same
-// rows.
+// rows. With `patMuonSrc` set (the pat::Muons a Muon table is made from, which PAT
+// reorders by pT), the rows are those of `patMuonSrc` instead: each muon key is
+// translated through the pat::Muon whose originalObjectRef is that muon (-1 if none).
 
 #include <memory>
+#include <unordered_map>
 #include <vector>
 
 #include "Analysis/HitAnalyzer/interface/CandidateLegTrack.h"
@@ -35,6 +38,8 @@
 #include "DataFormats/Common/interface/Association.h"
 #include "DataFormats/MuonReco/interface/Muon.h"
 #include "DataFormats/MuonReco/interface/MuonFwd.h"
+#include "DataFormats/PatCandidates/interface/Muon.h"
+#include "DataFormats/Common/interface/View.h"
 #include "DataFormats/TrackReco/interface/Track.h"
 #include "DataFormats/TrackReco/interface/TrackFwd.h"
 
@@ -58,13 +63,17 @@ public:
                                                          : edm::InputTag()),
         muonAssociation_(cfg.existsAs<edm::InputTag>("muonAssociation")
                              ? cfg.getParameter<edm::InputTag>("muonAssociation")
-                             : edm::InputTag()) {
+                             : edm::InputTag()),
+        patMuonSrc_(cfg.existsAs<edm::InputTag>("patMuonSrc") ? cfg.getParameter<edm::InputTag>("patMuonSrc")
+                                                               : edm::InputTag()) {
     for (const char* n : {"mu0TrackIdx", "mu1TrackIdx", "bach0TrackIdx", "bach1TrackIdx"})
       puts_[n] = produces<edm::ValueMap<int>>(n);
     if (!muonSrc_.label().empty()) {
       muonToken_ = consumes<reco::MuonCollection>(muonSrc_);
       if (!muonAssociation_.label().empty())
         muonAssocToken_ = consumes<edm::Association<reco::MuonCollection>>(muonAssociation_);
+      if (!patMuonSrc_.label().empty())
+        patMuonToken_ = consumes<edm::View<pat::Muon>>(patMuonSrc_);
       for (const char* n : {"mu0MuonIdx", "mu1MuonIdx"})
         puts_[n] = produces<edm::ValueMap<int>>(n);
     }
@@ -85,6 +94,23 @@ public:
       if (!muonAssociation_.label().empty())
         iEvent.getByToken(muonAssocToken_, muonAssocH);
     }
+    // muon key -> row of the pat::Muon made from it (patMuonSrc), when set
+    std::unordered_map<unsigned int, int> patRow;
+    const bool toPat = doMuons && !patMuonSrc_.label().empty();
+    if (toPat) {
+      edm::Handle<edm::View<pat::Muon>> patH;
+      iEvent.getByToken(patMuonToken_, patH);
+      for (size_t i = 0; i < patH->size(); ++i) {
+        const edm::Ptr<reco::Candidate>& o = (*patH)[i].originalObjectRef();
+        if (o.isNonnull() && o.id() == muonH.id())
+          patRow.emplace(static_cast<unsigned int>(o.key()), static_cast<int>(i));
+      }
+    }
+    auto toRow = [&](int key) -> int {
+      if (!toPat || key < 0) return key;
+      const auto it = patRow.find(static_cast<unsigned int>(key));
+      return it == patRow.end() ? -1 : it->second;
+    };
 
     const size_t n = candH->size();
     std::vector<int> mu0(n, -1), mu1(n, -1), b0(n, -1), b1(n, -1);
@@ -116,8 +142,8 @@ public:
           const reco::MuonRef m = (*muonAssocH)[r];
           return (m.isNonnull() && m.id() == muonH.id()) ? static_cast<int>(m.key()) : -1;
         };
-        mu0Muon[ic] = muonKey(0);
-        mu1Muon[ic] = muonKey(1);
+        mu0Muon[ic] = toRow(muonKey(0));
+        mu1Muon[ic] = toRow(muonKey(1));
       }
     }
 
@@ -141,7 +167,8 @@ public:
 private:
   const edm::EDGetTokenT<reco::VertexCompositeCandidateCollection> candToken_;
   const edm::EDGetTokenT<reco::TrackCollection> trackToken_;
-  const edm::InputTag muonSrc_, muonAssociation_;
+  const edm::InputTag muonSrc_, muonAssociation_, patMuonSrc_;
+  edm::EDGetTokenT<edm::View<pat::Muon>> patMuonToken_;
   edm::EDGetTokenT<reco::MuonCollection> muonToken_;
   edm::EDGetTokenT<edm::Association<reco::MuonCollection>> muonAssocToken_;
   std::map<std::string, edm::EDPutTokenT<edm::ValueMap<int>>> puts_;

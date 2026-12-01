@@ -73,9 +73,13 @@ _LEG_REFIT_SEEDS = (("KaonCvh", 813456789), ("KaonCvhIdeal", 833456789), ("MuonC
 _BMASS_CONSTRAINT_WIDTH = 1e-3
 
 _jpsiXTrackIP = muonIP.clone(src = _JPSIX_TRACKS)
+# the Muon table's rows are the pat::Muons made from the relinked muons, which PAT
+# orders by pT: the links to it go through patMuonSrc
+_JPSIX_PAT_MUONS = "alcarecoPatMuons"
 _jpsiXTrackMuonIdx = cms.EDProducer("TrackToMuonIndexProducer",
     trackSrc = cms.InputTag(_JPSIX_TRACKS),
     association = cms.InputTag(_JPSIX_MUONS, "trackToMuon"),
+    patMuonSrc = cms.InputTag(_JPSIX_PAT_MUONS),
     originalIndex = cms.InputTag(""),
     pvSrc = cms.InputTag(""),
 )
@@ -363,6 +367,7 @@ def _jpsiXChannel(process, task, isMC, channel, calib, jpsiConstrained, kvfColum
         trackSrc = cms.InputTag(_JPSIX_TRACKS),
         muonSrc = cms.InputTag(_JPSIX_MUONS),
         muonAssociation = cms.InputTag(_JPSIX_MUONS, "trackToMuon"),
+        patMuonSrc = cms.InputTag(_JPSIX_PAT_MUONS),
     ))
 
     # the Kalman vertex fits of the raw tracks
