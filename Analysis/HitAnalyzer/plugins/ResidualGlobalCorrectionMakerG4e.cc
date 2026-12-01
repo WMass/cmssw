@@ -90,6 +90,10 @@ private:
   edm::EDPutTokenT<edm::ValueMap<float>> outputCorDxy_;
   edm::EDPutTokenT<edm::ValueMap<float>> outputCorDz_;
   edm::EDPutTokenT<edm::ValueMap<float>> outputEdmval_;
+  // convergence criterion (reference-block EDM) and the outermost valid hit of the fit
+  edm::EDPutTokenT<edm::ValueMap<float>> outputEdmvalRef_;
+  edm::EDPutTokenT<edm::ValueMap<float>> outputLastHitR_;
+  edm::EDPutTokenT<edm::ValueMap<float>> outputLastHitZ_;
   edm::EDPutTokenT<edm::ValueMap<int>> outputNValidHits_;
   edm::EDPutTokenT<edm::ValueMap<int>> outputNValidPixelHits_;
 
@@ -540,6 +544,9 @@ ResidualGlobalCorrectionMakerG4e::ResidualGlobalCorrectionMakerG4e(const edm::Pa
   outputCorDz_ = produces<edm::ValueMap<float>>("corDz");
   outputCorCharge_ = produces<edm::ValueMap<int>>("corCharge");
   outputEdmval_ = produces<edm::ValueMap<float>>("edmval");
+  outputEdmvalRef_ = produces<edm::ValueMap<float>>("edmvalRef");
+  outputLastHitR_ = produces<edm::ValueMap<float>>("lastHitR");
+  outputLastHitZ_ = produces<edm::ValueMap<float>>("lastHitZ");
   outputNValidHits_ = produces<edm::ValueMap<int>>("nValidHits");
   outputNValidPixelHits_ = produces<edm::ValueMap<int>>("nValidPixelHits");
 
@@ -986,6 +993,9 @@ void ResidualGlobalCorrectionMakerG4e::produce(edm::Event &iEvent, const edm::Ev
   std::vector<float> corDxyV;
   std::vector<float> corDzV;
   std::vector<float> edmvalV;
+  std::vector<float> edmvalRefV;
+  std::vector<float> lastHitRV;
+  std::vector<float> lastHitZV;
   std::vector<int> nValidHitsV;
   std::vector<int> nValidPixelHitsV;
 
@@ -1028,6 +1038,9 @@ void ResidualGlobalCorrectionMakerG4e::produce(edm::Event &iEvent, const edm::Ev
     corDxyV.assign(nkeyed, -99.);
     corDzV.assign(nkeyed, -99.);
     edmvalV.assign(nkeyed, -99.);
+    edmvalRefV.assign(nkeyed, -99.);
+    lastHitRV.assign(nkeyed, -99.);
+    lastHitZV.assign(nkeyed, -99.);
     nValidHitsV.assign(nkeyed, -99);
     nValidPixelHitsV.assign(nkeyed, -99);
     globalidxsV.assign(nkeyed, std::vector<int>());
@@ -1580,6 +1593,8 @@ void ResidualGlobalCorrectionMakerG4e::produce(edm::Event &iEvent, const edm::Ev
     unsigned int nvalid = 0;
     unsigned int nvalidpixel = 0;
     unsigned int nvalidalign2d = 0;
+    // outermost valid hit of the fit in s = sqrt(R^2 + z^2) (exported as lastHitR/lastHitZ)
+    double lastHitS2 = -1., lastHitR = -99., lastHitZ = -99.;
     // Extra per-hit columns from the pixel pathological-hit class
     // corrections (parmtypes 16-21, or 17/18/19/21/22 in the dtanLA mode),
     // counted with exactly the rule pixelClassColumnCount() that the fit
@@ -1593,6 +1608,15 @@ void ResidualGlobalCorrectionMakerG4e::produce(edm::Event &iEvent, const edm::Ev
       assert(hit->dimension()<=2);
       if (hit->isValid()) {
         nvalid += 1;
+        {
+          const GlobalPoint hpos = hit->globalPosition();
+          const double s2 = double(hpos.perp2()) + double(hpos.z()) * double(hpos.z());
+          if (s2 > lastHitS2) {
+            lastHitS2 = s2;
+            lastHitR = hpos.perp();
+            lastHitZ = hpos.z();
+          }
+        }
         
         const uint32_t gluedid = trackerTopology->glued(hit->geographicalId());
         const bool isglued = gluedid != 0;
@@ -6168,6 +6192,9 @@ void ResidualGlobalCorrectionMakerG4e::produce(edm::Event &iEvent, const edm::Ev
       corDxyV[outidx] = refParms[3];
       corDzV[outidx] = refParms[4];
       edmvalV[outidx] = edmval;
+      edmvalRefV[outidx] = edmvalref;
+      lastHitRV[outidx] = lastHitR;
+      lastHitZV[outidx] = lastHitZ;
       nValidHitsV[outidx] = nvalid;
       nValidPixelHitsV[outidx] = nvalidpixel;
 
@@ -6247,6 +6274,9 @@ void ResidualGlobalCorrectionMakerG4e::produce(edm::Event &iEvent, const edm::Ev
   edm::ValueMap<float> corDxyMap;
   edm::ValueMap<float> corDzMap;
   edm::ValueMap<float> edmvalMap;
+  edm::ValueMap<float> edmvalRefMap;
+  edm::ValueMap<float> lastHitRMap;
+  edm::ValueMap<float> lastHitZMap;
   edm::ValueMap<int> nValidHitsMap;
   edm::ValueMap<int> nValidPixelHitsMap;
 
@@ -6285,6 +6315,13 @@ void ResidualGlobalCorrectionMakerG4e::produce(edm::Event &iEvent, const edm::Ev
     edm::ValueMap<float>::Filler edmvalMapFiller(edmvalMap);
     edmvalMapFiller.insert(keys, std::make_move_iterator(edmvalV.begin()), std::make_move_iterator(edmvalV.end()));
     edmvalMapFiller.fill();
+
+    for (const auto& mv : {std::make_pair(&edmvalRefMap, &edmvalRefV), std::make_pair(&lastHitRMap, &lastHitRV),
+                           std::make_pair(&lastHitZMap, &lastHitZV)}) {
+      edm::ValueMap<float>::Filler f(*mv.first);
+      f.insert(keys, mv.second->begin(), mv.second->end());
+      f.fill();
+    }
 
     edm::ValueMap<int>::Filler nValidHitsMapFiller(nValidHitsMap);
     nValidHitsMapFiller.insert(keys, std::make_move_iterator(nValidHitsV.begin()), std::make_move_iterator(nValidHitsV.end()));
@@ -6331,6 +6368,9 @@ void ResidualGlobalCorrectionMakerG4e::produce(edm::Event &iEvent, const edm::Ev
   iEvent.emplace(outputCorDxy_, std::move(corDxyMap));
   iEvent.emplace(outputCorDz_, std::move(corDzMap));
   iEvent.emplace(outputEdmval_, std::move(edmvalMap));
+  iEvent.emplace(outputEdmvalRef_, std::move(edmvalRefMap));
+  iEvent.emplace(outputLastHitR_, std::move(lastHitRMap));
+  iEvent.emplace(outputLastHitZ_, std::move(lastHitZMap));
   iEvent.emplace(outputNValidHits_, std::move(nValidHitsMap));
   iEvent.emplace(outputNValidPixelHits_, std::move(nValidPixelHitsMap));
 
