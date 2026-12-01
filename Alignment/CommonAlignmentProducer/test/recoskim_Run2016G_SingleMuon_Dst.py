@@ -93,15 +93,7 @@ process.ALCARECOStreamTkAlDstToD0Pi = cms.OutputModule("PoolOutputModule",
     ),
     eventAutoFlushCompressedSize = cms.untracked.int32(5242880),
     fileName = cms.untracked.string('TkAlDstToD0Pi.root'),
-    outputCommands = cms.untracked.vstring(
-        'drop *', 
-        'keep *_ALCARECOTkAlDstToD0Pi_*_*', 
-        'keep L1AcceptBunchCrossings_*_*_*', 
-        'keep L1GlobalTriggerReadoutRecord_gtDigis_*_*', 
-        'keep *_TriggerResults_*_*', 
-        'keep DcsStatuss_scalersRawToDigi_*_*', 
-        'keep *_offlinePrimaryVertices_*_*'
-    )
+    outputCommands = process.OutALCARECOTkAlDstToD0Pi.outputCommands
 )
 process.SKIMStreamLogError = cms.OutputModule("PoolOutputModule",
     SelectEvents = cms.untracked.PSet(
