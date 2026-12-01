@@ -580,7 +580,54 @@ def nanoAOD_alcarecoGun(process, species):
     # the generator record is the gun pair, which the MiniAOD pruning (leptons,
     # heavy hadrons, ...) would drop for pions and kaons
     process.finalGenParticles.select = ["keep *"]
+    _gunSimTruth(process, tracks)
     return process
+
+
+def _gunSimTruth(process, tracks):
+    """Track columns for a decay / hadronic-interaction rejection offline: the Geant4 truth of the
+    generator particle that the ideal-geometry CVH match picks (Track_cvhidealGenPartIdx), the
+    outermost valid hit of the ideal refit, and the convergence criterion of both refits."""
+    task = process.alcarecoNanoTaskMC
+    _replace(process, task, "cvhTrackSimTruth", cms.EDProducer("CvhTrackSimTruthProducer",
+        src = tracks,
+        genMatch = cms.InputTag("cvhIdealGenMatch"),
+        pruned = cms.InputTag("finalGenParticles"),
+        genParticles = cms.InputTag("genParticles"),
+        simTracks = cms.InputTag("g4SimHits"),
+        simVertices = cms.InputTag("g4SimHits"),
+        lastHitR = cms.InputTag("trackrefitideal", "lastHitR"),
+        lastHitZ = cms.InputTag("trackrefitideal", "lastHitZ"),
+    ))
+    s = "s = sqrt(R^2 + z^2)"
+    process.muonTable.externalVariables.cvhEdmvalRef = ExtVar(cms.InputTag("trackrefit:edmvalRef"), float, precision=-1,
+        doc="Refit convergence criterion: EDM of the reference-point block (converged below edmConvergence, 1e-5)")
+    ev = process.muonCvhIdealTable.externalVariables
+    ev.cvhidealEdmvalRef = ExtVar(cms.InputTag("trackrefitideal:edmvalRef"), float, precision=-1,
+        doc="Refit convergence criterion: EDM of the reference-point block (ideal geometry)")
+    ev.cvhidealLastHitR = ExtVar(cms.InputTag("trackrefitideal:lastHitR"), float, precision=-1,
+        doc="R of the outermost valid hit of the ideal-geometry refit, in %s (-99 = no fit)" % s)
+    ev.cvhidealLastHitZ = ExtVar(cms.InputTag("trackrefitideal:lastHitZ"), float, precision=-1,
+        doc="z of the outermost valid hit of the ideal-geometry refit, in %s (-99 = no fit)" % s)
+    m = "the SimTrack of the generator particle of Track_cvhidealGenPartIdx"
+    ev.simTrkFound = ExtVar(cms.InputTag("cvhTrackSimTruth:found"), int, doc="1 = %s was found" % m)
+    ev.simTrkPdgId = ExtVar(cms.InputTag("cvhTrackSimTruth:pdgId"), int, doc="pdgId of " + m)
+    ev.simTrkP = ExtVar(cms.InputTag("cvhTrackSimTruth:p"), float, precision=-1, doc="momentum of %s (-99 = none)" % m)
+    ev.simNOtherVtx = ExtVar(cms.InputTag("cvhTrackSimTruth:nOtherVtx"), int,
+        doc="number of SimVertices of %s that are neither a decay nor hadronic (electromagnetic)" % m)
+    ev.simDecayBeforeLast = ExtVar(cms.InputTag("cvhTrackSimTruth:decayBeforeLast"), int,
+        doc="1 = %s has a decay vertex (processType 201) at smaller %s than the outermost hit of the ideal refit; -1 = no refit" % (m, s))
+    ev.simHadBeforeLast = ExtVar(cms.InputTag("cvhTrackSimTruth:hadBeforeLast"), int,
+        doc="1 = %s has a hadronic vertex (processType 100-199) at smaller %s than the outermost hit of the ideal refit; -1 = no refit" % (m, s))
+    vv = process.muonExternalVecVarsMCTable.variables
+    v = "the decay (201) and hadronic (100-199) SimVertices of %s, in Geant4 order" % m
+    vv.simVtxProcType = ExtVar(cms.InputTag("cvhTrackSimTruth:vtxProcType"), "std::vector<int>", precision=-1, doc="processType of " + v)
+    vv.simVtxNDau = ExtVar(cms.InputTag("cvhTrackSimTruth:vtxNDau"), "std::vector<int>", precision=-1, doc="number of daughter SimTracks of " + v)
+    for c in "XYZ":
+        setattr(vv, "simVtx" + c, ExtVar(cms.InputTag("cvhTrackSimTruth:vtx" + c), "std::vector<float>", precision=-1,
+                                          doc="%s (cm) of %s" % (c.lower(), v)))
+    vv.simVtxT = ExtVar(cms.InputTag("cvhTrackSimTruth:vtxT"), "std::vector<float>", precision=-1,
+        doc="time (SimVertex position().t()) of " + v)
 
 
 def nanoAOD_alcarecoMuGun(process):
