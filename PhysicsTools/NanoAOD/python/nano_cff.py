@@ -364,7 +364,8 @@ _DEFAULT_SCALARPOT_INITFILE = _resolveInPath(_SCALARPOT_INITFILE_REL)
 # MC always keeps the default field (the one the simulation used).
 CVH_CORRECTION_MODEL = "module"
 CVH_OPERA_VERSION = "170812"
-# the TkAlJpsiX joint fits of alcareco_nano_cff (<prefix>Cvh<key>) too
+# the TkAlJpsiX joint fits (<prefix>Cvh<key>) and hadron-leg refits (<prefix><Leg>Cvh<key>)
+# of alcareco_jpsix_nano_cff too
 _CVH_REFITS = ("trackrefit", "trackrefitideal", "trackrefitbs", "trackrefitdimuon",
                "bToJpsiKCvh", "bToJpsiKCvhIdeal", "bToJpsiKCvhCons",
                "bToJpsiKKaonCvh", "bToJpsiKKaonCvhIdeal")

@@ -50,7 +50,11 @@ from PhysicsTools.NanoAOD.alcareco_nano_cff import (muonIP, muonTable, nanoAOD_a
 # calib=True (nanoAOD_alcarecoWMassTkAlJpsiXCalib) adds the content from which the
 # corrections are derived, as calib=True does for the J/psi: the joint fit with the
 # J/psi and then also the B mass constraint (cvhcons*), its gradient, factored Hessian
-# and mass Jacobians, and the parameter catalog in the Runs tree (CvhParm_*).
+# and mass Jacobians, and the parameter catalog in the Runs tree (CvhParm_*). Each
+# cvhcons* column comes from one of the two passes, which its doc names: the
+# kinematics, the legs, the vertex and the mass Jacobians from the J/psi-constraint
+# pass; chi2, ndof, edmvalRef, niter, cvhconsConsMass and the gradient and Hessian
+# from the pass with the J/psi and B mass constraints.
 # jpsiConstrained=True (nanoAOD_alcarecoWMassTkAlJpsiXJpsiConstrained) adds the
 # cvhcons* columns without the payload.
 # The joint fits take the hit treatment of the J/psi calibration's two-track maker,
@@ -135,8 +139,10 @@ _jpsiXTrackTable.variables.nPixelLayers = Var("hitPattern().pixelLayersWithMeasu
 def _jointFit(cands, constrained, ideal, calib):
     """A joint N-track CVH fit of the candidates: the J/psi calibration's two-track
     maker as an N-track maker. Unconstrained (one pass, no mass constraint), or
-    J/psi-constrained (a pass with the J/psi constraint, then one with the B mass
-    constraint too; the calibration payload comes from the latter)."""
+    J/psi-constrained: a pass with the J/psi constraint, then one with the B mass
+    constraint too. The kinematics, the vertex and the mass Jacobians come from the
+    first pass; chi2, ndof, edmvalRef, niter, the B-constrained mass and the
+    gradient and Hessian of the calibration payload from the second."""
     joint = cms.EDProducer("ResidualGlobalCorrectionMakerNTrackG4e", **_twoTrackMaker.parameters_())
     joint.src = cms.InputTag(_JPSIX_TRACKS)
     joint.srcCandidates = cms.InputTag(cands)
@@ -165,13 +171,21 @@ def _jointFit(cands, constrained, ideal, calib):
 
 
 def _jointColumns(ev, label, cp, geom, hadron, constrained):
-    """The scalar columns of the joint fit `label`, named <cp><Quantity>."""
-    what = "J/psi-constrained joint CVH fit" if constrained else "joint CVH fit, no mass constraint"
+    """The scalar columns of the joint fit `label`, named <cp><Quantity>. For the
+    J/psi-constrained fit each doc names the pass the column comes from."""
+    what = "J/psi-constrained joint CVH fit, J/psi-constraint pass" if constrained else "joint CVH fit, no mass constraint"
+    # the columns of the second pass, with the J/psi and B mass constraints (written
+    # by every pass, so the last one's), and fitOk, which needs both
+    whatOf = {}
+    if constrained:
+        whatOf = dict.fromkeys(("ConsMass", "Chi2", "Ndof", "EdmvalRef", "Niter"),
+                               "J/psi-constrained joint CVH fit, pass with the J/psi and B mass constraints")
+        whatOf["FitOk"] = "J/psi-constrained joint CVH fit"
     cols = [("Mass", "motherMass", float, "m(mumu %s)" % hadron.lower()),
             ("MassErr", "motherMassErr", float, "uncertainty of %sMass" % cp),
             ("Pt", "motherPt", float, "pt"), ("Eta", "motherEta", float, "eta"), ("Phi", "motherPhi", float, "phi")]
     if constrained:
-        cols += [("ConsMass", "motherConsMass", float, "mass with the B mass constraint applied as well (not a measurement)"),
+        cols += [("ConsMass", "motherConsMass", float, "m(mumu %s), pinned by the B mass constraint (not a measurement)" % hadron.lower()),
                  ("JpsiMass", "corMass", float, "m(mumu), pinned by the J/psi constraint (not a measurement)")]
     else:
         cols += [("JpsiMass", "corMass", float, "m(mumu), from the same fit as %sMass" % cp)]
@@ -181,13 +195,14 @@ def _jointColumns(ev, label, cp, geom, hadron, constrained):
              ("Chi2", "chisq", float, "chi2"), ("Ndof", "ndof", float, "number of degrees of freedom"),
              ("EdmvalRef", "edmvalRef", float, "estimated distance to minimum in the reference parametrization (converged: < 1e-5)"),
              ("Niter", "niter", "int16", "iterations"),
-             ("FitOk", "fitOk", "int16", "1 = the fit completed (not a quality flag; cut on %sEdmvalRef and %sChi2)" % (cp, cp)),
+             ("FitOk", "fitOk", "int16", "1 = the fit completed%s (not a quality flag; cut on %sEdmvalRef and %sChi2)"
+                                          % (", both passes" if constrained else "", cp, cp)),
              ("VtxX", "vtxX", float, "common vertex x"), ("VtxY", "vtxY", float, "common vertex y"),
              ("VtxZ", "vtxZ", float, "common vertex z")]
     for c in ("XX", "XY", "XZ", "YY", "YZ", "ZZ"):
         cols.append(("VtxCov" + c, "vtxCov" + c, float, "common vertex covariance " + c.lower()))
     for col, src, kind, doc in cols:
-        setattr(ev, cp + col, ExtVar(cms.InputTag(label, src), kind, doc="%s: %s" % (what, doc),
+        setattr(ev, cp + col, ExtVar(cms.InputTag(label, src), kind, doc="%s: %s" % (whatOf.get(col, what), doc),
                                      **({"precision": -1} if kind is float else {})))
     if geom:
         for col, src, doc in (("AlphaBS", "alphaBS", "pointing angle in the transverse plane wrt the beam spot"),
@@ -293,7 +308,9 @@ def _jpsiXChannel(process, task, isMC, channel, calib, jpsiConstrained, kvfColum
                 setattr(vec, cp + "JacRef" + leg, ExtVar(cms.InputTag(label, "jacRefLeg%d" % i), "std::vector<float>",
                         doc="d(%s leg qop, lambda, phi)/d(globalparms), 3 x nParms row-major" % leg, precision=12))
         elif calib:
-            payload = "J/psi and B mass constraints"
+            # the gradient and the Hessian come from the pass with the J/psi and B
+            # mass constraints, the mass Jacobians from the J/psi-constraint pass
+            payload = "pass with the J/psi and B mass constraints"
             setattr(vec, cp + "GlobalIdxs", ExtVar(cms.InputTag(label, "globalIdxs"), "std::vector<int>",
                     doc="global correction-parameter indices of the %s payload" % cp, precision=16))
             setattr(vec, cp + "Grad", ExtVar(cms.InputTag(label, "grad"), "std::vector<float>",
@@ -301,9 +318,9 @@ def _jpsiXChannel(process, task, isMC, channel, calib, jpsiConstrained, kvfColum
             setattr(vec, cp + "HessFactor", ExtVar(cms.InputTag(label, "hessFactor"), "std::vector<float>",
                     doc="factored Hessian B (row-major nRank x nParms), %s" % payload, precision=-1))
             setattr(vec, cp + "JacMass", ExtVar(cms.InputTag(label, "motherJacMass"), "std::vector<float>",
-                    doc="d(mass)/d(globalparms)", precision=-1))
+                    doc="d(%sMass)/d(globalparms), J/psi-constraint pass" % cp, precision=-1))
             setattr(vec, cp + "JpsiJacMass", ExtVar(cms.InputTag(label, "jpsiJacMass"), "std::vector<float>",
-                    doc="d(dimuon mass)/d(globalparms)", precision=-1))
+                    doc="d(%sJpsiMass)/d(globalparms), J/psi-constraint pass" % cp, precision=-1))
             setattr(process, prefix + "ParmCatalogTable", _calibParmCatalogTable.clone(src = cms.InputTag(label, "catalog")))
             # on the path, not in the task (see nanoAOD_alcareco)
             process.nanoAOD_step += getattr(process, prefix + "ParmCatalogTable")
