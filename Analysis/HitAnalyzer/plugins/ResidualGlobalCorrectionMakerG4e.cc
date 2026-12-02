@@ -1840,6 +1840,13 @@ void ResidualGlobalCorrectionMakerG4e::produce(edm::Event &iEvent, const edm::Ev
     auto runHypothesis = [&](int effSeedSign) -> std::pair<bool, double> {
     // reset the mutable reference state to the seed and apply this attempt's charge
     refFts = refFtsSeed;
+    // and the emitted track to the input copy with refitOk = 0: an attempt that
+    // wins but cannot emit (covariance or ptErr guard) must not leave the track
+    // and refitOk of an earlier attempt next to its own corrected momentum
+    if (emitRefitTracks_) {
+      refitTracksV[itrack] = (*trackOrigH)[itrack];
+      refitOkV[itrack] = 0;
+    }
     refFts[6] = effSeedSign * track.charge();
     const std::string g4PartName = ana_hitanalyzer::g4ParticleName(trackParticleName_, effSeedSign * track.charge());
 
