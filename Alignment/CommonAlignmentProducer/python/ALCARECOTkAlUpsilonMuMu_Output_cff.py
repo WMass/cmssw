@@ -7,12 +7,16 @@ OutALCARECOTkAlUpsilonMuMu_noDrop = cms.PSet(
     ),
     outputCommands = cms.untracked.vstring(
         'keep *_ALCARECOTkAlUpsilonMuMu_*_*',                  ## daughter tracks + extras + hits + clusters
-        'keep *_ALCARECOTkAlUpsilonMuMuResonances_*_*',        ## Upsilon candidates with daughter refs into the cloned tracks
+        'keep *_ALCARECOTkAlUpsilonMuMuResonances_*_*',        ## Upsilon candidates, legs are shallow clones of the relinked muons
+        'keep *_ALCARECOTkAlUpsilonMuMuMuons_*_*',             ## loose muons relinked to the cloned tracks, their standalone/global/refit tracks, track -> muon association
+        'keep *_ALCARECOTkAlUpsilonMuMuDeDxHarmonic2_*_*',     ## dE/dx strip Harmonic2
+        'keep *_ALCARECOTkAlUpsilonMuMuDeDxPixelHarmonic2_*_*',## dE/dx pixel Harmonic2
+        'keep *_ALCARECOTkAlUpsilonMuMuDeDxAllHarmonic2_*_*',  ## dE/dx joint strip+pixel
         'keep L1AcceptBunchCrossings_*_*_*',
         'keep L1GlobalTriggerReadoutRecord_gtDigis_*_*',
         'keep *_TriggerResults_*_*',
         'keep DcsStatuss_scalersRawToDigi_*_*',
-	'keep *_offlinePrimaryVertices_*_*')
+        'keep *_offlinePrimaryVertices_*_*')
 )
 
 from Alignment.CommonAlignmentProducer.TkAlExtraEventContent_cff import TkAlTriggerOutputCommands
