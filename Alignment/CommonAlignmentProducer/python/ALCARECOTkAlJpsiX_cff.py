@@ -1,10 +1,10 @@
 # AlCaReco for track-based alignment using J/psi + X events
 # (B+ -> J/psi K, B0 -> J/psi K*0, B0 -> J/psi Ks, Bs -> J/psi phi,
 #  Lambda_b -> J/psi Lambda, psi(2S) -> J/psi pi+pi-, Bc -> J/psi pi,
-#  and J/psi-only under a loose muon selector).
+#  and J/psi-only), all built on one loose J/psi candidate collection.
 #
 # Sequence:
-#   Stage 0: DCS filter + tight/loose muon selectors (neither gates).
+#   Stage 0: DCS filter + loose muon selector (does not gate).
 #   Stage 1: Shared candidate producers (J/psi, V0s, K*0, phi, dipion).
 #   Stage 2: 8 per-channel B / quarkonium candidate producers.
 #   Stage 3: 8-channel candidate merger + count filter (event gate).
@@ -20,8 +20,8 @@ import FWCore.ParameterSet.Config as cms
 from TrackingTools.TransientTrack.TransientTrackBuilder_cfi import TransientTrackBuilderESProducer
 
 # ---------------------------------------------------------------------------
-# Stage 0 -- DCS filter + muon selectors (both filter=False; event gate is
-# at the candidate level, see Stage 3)
+# Stage 0 -- DCS filter + muon selector (filter=False; event gate is at the
+# candidate level, see Stage 3)
 # ---------------------------------------------------------------------------
 
 import HLTrigger.HLTfilters.hltHighLevel_cfi
@@ -41,15 +41,10 @@ ALCARECOTkAlJpsiXDCSFilter = DPGAnalysis.Skims.skim_detstatus_cfi.dcsstatus.clon
 )
 
 import Alignment.CommonAlignmentProducer.TkAlMuonSelectors_cfi
-# Tight muon selector output: fed to the 7 bachelor channels' J/psi producer.
-# filter=False so the event is not gated on the tight-muon collection; the
-# event decision lives at the candidate level (Stage 3).
-ALCARECOTkAlJpsiXGoodMuons = Alignment.CommonAlignmentProducer.TkAlMuonSelectors_cfi.TkAlGoodIdMuonSelector.clone(
-    filter = cms.bool(False)
-)
-
-# Loose muon selector: superset of the tight selector's output. Feeds the
-# J/psi-only channel and is also the persisted muon collection.
+# Loose muon selector: feeds the J/psi candidates of every channel and is
+# also the persisted muon collection. filter=False so the event is not gated
+# on the muon collection; the event decision lives at the candidate level
+# (Stage 3).
 ALCARECOTkAlJpsiXLooseMuons = Alignment.CommonAlignmentProducer.TkAlMuonSelectors_cfi.TkAlLooseIdMuonSelector.clone(
     filter = cms.bool(False)
 )
@@ -58,19 +53,27 @@ ALCARECOTkAlJpsiXLooseMuons = Alignment.CommonAlignmentProducer.TkAlMuonSelector
 # Stage 1 -- Shared candidate producers
 # ---------------------------------------------------------------------------
 
-ALCARECOTkAlJpsiXJpsiCandidates = cms.EDProducer('TwoBodyDecayCandidateProducer',
+# J/psi candidates on the loose muon selector, with the same pair selection
+# as TkAlJpsiMuMu (2.7-3.4 GeV, no charge requirement). They are the J/psi
+# of every channel and, on their own, the 8th (J/psi-only) channel, so the
+# J/psi is defined the same way everywhere. The tight muon id, the narrower
+# mass window and the opposite-charge requirement can be applied downstream:
+# the persisted muons keep their global/standalone tracks and muon flags.
+ALCARECOTkAlJpsiXJpsiOnlyCandidates = cms.EDProducer('TwoBodyDecayCandidateProducer',
     src           = cms.InputTag('generalTracks'),
-    muonSrc       = cms.InputTag('ALCARECOTkAlJpsiXGoodMuons'),
-    minMass       = cms.double(2.95),
-    maxMass       = cms.double(3.25),
+    muonSrc       = cms.InputTag('ALCARECOTkAlJpsiXLooseMuons'),
+    minMass       = cms.double(2.7),
+    maxMass       = cms.double(3.4),
     daughterMass  = cms.double(0.105),
     daughterPdgId = cms.int32(13),
     motherPdgId   = cms.int32(443),
-    applyChargeFilter        = cms.bool(True),
+    applyChargeFilter        = cms.bool(False),
     charge                   = cms.int32(0),
     useUnsignedCharge        = cms.bool(True),
     applyAcoplanarityFilter  = cms.bool(False),
     acoplanarDistance        = cms.double(1.0),
+    applyVertexFit           = cms.bool(False),
+    minVtxProb               = cms.double(0.0),
 )
 
 from Alignment.CommonAlignmentProducer.ALCARECOTkAlV0Candidates_cff import ALCARECOTkAlV0Candidates
@@ -146,7 +149,7 @@ ALCARECOTkAlJpsiXPhiCandidates = cms.EDProducer('TwoBodyDecayCandidateProducer',
 
 ALCARECOTkAlJpsiXBPlusCandidates = cms.EDProducer('JpsiXCandidateProducer',
     xMode          = cms.string('track'),
-    jpsiSrc        = cms.InputTag('ALCARECOTkAlJpsiXJpsiCandidates'),
+    jpsiSrc        = cms.InputTag('ALCARECOTkAlJpsiXJpsiOnlyCandidates'),
     trackSrc       = cms.InputTag('generalTracks'),
     minBachelorPt  = cms.double(0.1),
     bachelorMass   = cms.double(0.493677),
@@ -163,7 +166,7 @@ ALCARECOTkAlJpsiXBPlusCandidates = cms.EDProducer('JpsiXCandidateProducer',
 
 ALCARECOTkAlJpsiXB0KstarCandidates = cms.EDProducer('JpsiXCandidateProducer',
     xMode         = cms.string('vcc'),
-    jpsiSrc       = cms.InputTag('ALCARECOTkAlJpsiXJpsiCandidates'),
+    jpsiSrc       = cms.InputTag('ALCARECOTkAlJpsiXJpsiOnlyCandidates'),
     xSrc          = cms.InputTag('ALCARECOTkAlJpsiXKstarCandidates'),
     motherPdgId   = cms.int32(511),
     minMotherMass = cms.double(5.0),
@@ -176,7 +179,7 @@ ALCARECOTkAlJpsiXB0KstarCandidates = cms.EDProducer('JpsiXCandidateProducer',
 
 ALCARECOTkAlJpsiXB0KsCandidates = cms.EDProducer('JpsiXCandidateProducer',
     xMode         = cms.string('vcc'),
-    jpsiSrc       = cms.InputTag('ALCARECOTkAlJpsiXJpsiCandidates'),
+    jpsiSrc       = cms.InputTag('ALCARECOTkAlJpsiXJpsiOnlyCandidates'),
     xSrc          = cms.InputTag('ALCARECOTkAlV0Candidates', 'Kshort'),
     motherPdgId   = cms.int32(511),
     minMotherMass = cms.double(5.0),
@@ -187,7 +190,7 @@ ALCARECOTkAlJpsiXB0KsCandidates = cms.EDProducer('JpsiXCandidateProducer',
 
 ALCARECOTkAlJpsiXBsPhiCandidates = cms.EDProducer('JpsiXCandidateProducer',
     xMode         = cms.string('vcc'),
-    jpsiSrc       = cms.InputTag('ALCARECOTkAlJpsiXJpsiCandidates'),
+    jpsiSrc       = cms.InputTag('ALCARECOTkAlJpsiXJpsiOnlyCandidates'),
     xSrc          = cms.InputTag('ALCARECOTkAlJpsiXPhiCandidates'),
     motherPdgId   = cms.int32(531),
     minMotherMass = cms.double(5.2),
@@ -200,7 +203,7 @@ ALCARECOTkAlJpsiXBsPhiCandidates = cms.EDProducer('JpsiXCandidateProducer',
 
 ALCARECOTkAlJpsiXLambdabCandidates = cms.EDProducer('JpsiXCandidateProducer',
     xMode         = cms.string('vcc'),
-    jpsiSrc       = cms.InputTag('ALCARECOTkAlJpsiXJpsiCandidates'),
+    jpsiSrc       = cms.InputTag('ALCARECOTkAlJpsiXJpsiOnlyCandidates'),
     xSrc          = cms.InputTag('ALCARECOTkAlV0Candidates', 'Lambda'),
     motherPdgId   = cms.int32(5122),
     minMotherMass = cms.double(5.3),
@@ -211,7 +214,7 @@ ALCARECOTkAlJpsiXLambdabCandidates = cms.EDProducer('JpsiXCandidateProducer',
 
 ALCARECOTkAlJpsiXPsi2SCandidates = cms.EDProducer('JpsiXCandidateProducer',
     xMode         = cms.string('vcc'),
-    jpsiSrc       = cms.InputTag('ALCARECOTkAlJpsiXJpsiCandidates'),
+    jpsiSrc       = cms.InputTag('ALCARECOTkAlJpsiXJpsiOnlyCandidates'),
     xSrc          = cms.InputTag('ALCARECOTkAlJpsiXPiPiCandidates'),
     motherPdgId   = cms.int32(100443),
     minMotherMass = cms.double(3.5),
@@ -223,7 +226,7 @@ ALCARECOTkAlJpsiXPsi2SCandidates = cms.EDProducer('JpsiXCandidateProducer',
 
 ALCARECOTkAlJpsiXBcCandidates = cms.EDProducer('JpsiXCandidateProducer',
     xMode          = cms.string('track'),
-    jpsiSrc        = cms.InputTag('ALCARECOTkAlJpsiXJpsiCandidates'),
+    jpsiSrc        = cms.InputTag('ALCARECOTkAlJpsiXJpsiOnlyCandidates'),
     trackSrc       = cms.InputTag('generalTracks'),
     minBachelorPt  = cms.double(0.1),
     bachelorMass   = cms.double(0.139570),
@@ -238,24 +241,7 @@ ALCARECOTkAlJpsiXBcCandidates = cms.EDProducer('JpsiXCandidateProducer',
     applyJpsiMassConstraint = cms.bool(False),
 )
 
-# 8th channel: J/psi-only dimuon on the loose muon selector, with the same
-# pair selection as TkAlJpsiMuMu (2.7-3.4 GeV, no charge requirement).
-ALCARECOTkAlJpsiXJpsiOnlyCandidates = cms.EDProducer('TwoBodyDecayCandidateProducer',
-    src           = cms.InputTag('generalTracks'),
-    muonSrc       = cms.InputTag('ALCARECOTkAlJpsiXLooseMuons'),
-    minMass       = cms.double(2.7),
-    maxMass       = cms.double(3.4),
-    daughterMass  = cms.double(0.105),
-    daughterPdgId = cms.int32(13),
-    motherPdgId   = cms.int32(443),
-    applyChargeFilter        = cms.bool(False),
-    charge                   = cms.int32(0),
-    useUnsignedCharge        = cms.bool(True),
-    applyAcoplanarityFilter  = cms.bool(False),
-    acoplanarDistance        = cms.double(1.0),
-    applyVertexFit           = cms.bool(False),
-    minVtxProb               = cms.double(0.0),
-)
+# 8th channel: the J/psi-only candidates of Stage 1 (ALCARECOTkAlJpsiXJpsiOnlyCandidates).
 
 # ---------------------------------------------------------------------------
 # Stage 3 -- 8-channel candidate merger + event gate
@@ -370,9 +356,7 @@ ALCARECOTkAlJpsiXJpsiOnlyResonances = _remapper('ALCARECOTkAlJpsiXJpsiOnlyCandid
 # ---------------------------------------------------------------------------
 seqALCARECOTkAlJpsiX = cms.Sequence(
     ALCARECOTkAlJpsiXDCSFilter +
-    ALCARECOTkAlJpsiXGoodMuons +
     ALCARECOTkAlJpsiXLooseMuons +
-    ALCARECOTkAlJpsiXJpsiCandidates +
     ALCARECOTkAlJpsiXJpsiOnlyCandidates +
     ALCARECOTkAlV0Candidates +
     ALCARECOTkAlJpsiXKstarCandidates +
