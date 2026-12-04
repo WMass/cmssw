@@ -356,7 +356,8 @@ def nanoAOD_alcarecoTkAlUpsilonMuMu(process):
 #     Stage-2 L1 records (gtStage2Digis, gmtStage2Digis:Muon, caloStage2Digis), and
 #     offlineBeamSpot;
 #   * in TkAlJpsiMuMu the muons of the selected tracks (ALCARECOTkAlJpsiMuMuMuons),
-#     relinked so that their inner track is the stored AlCaReco track;
+#     relinked so that their inner track is the stored AlCaReco track; the same in
+#     TkAlUpsilonMuMu from WMass/cmssw#59 on (ALCARECOTkAlUpsilonMuMuMuons);
 #   * in MC slimmedAddPileupInfo and the MiniAOD generator record
 #     (prunedGenParticles, packedGenParticles), and no GenFilterInfo.
 # Hence, nanoAOD_alcareco(..., alcareco="wmass") writes on top of the content
@@ -364,13 +365,15 @@ def nanoAOD_alcarecoTkAlUpsilonMuMu(process):
 #   * TrigObj, final L1 decisions and all stored L1 muons; optional initial/
 #     intermediate L1 decisions and prescale column via nanoAOD_alcarecoL1Stages;
 #     the stored beam spot replaces the one from the conditions;
-#   * TkAlJpsiMuMu: the Muon table of the MiniAOD NanoAOD, one row per relinked
-#     muon. The muons go through PATMuonProducer (the impact parameters, selector
-#     bits, isolation and soft MVA of a pat::Muon), the beam-spot constraint is the
-#     stock one, and the CVH refits fit the inner tracks and are keyed to the muons
-#     (doMuonAssoc), as in the MiniAOD NanoAOD. The columns of the MiniAOD table
-#     that need PF candidates, jets or the lepton MVAs are not written.
-#     TkAlUpsilonMuMu has no relinked muons and keeps the Muon table on the tracks;
+#   * TkAlJpsiMuMu, TkAlUpsilonMuMu: the Muon table of the MiniAOD NanoAOD, one
+#     row per relinked muon. The muons go through PATMuonProducer (the impact
+#     parameters, selector bits, isolation and soft MVA of a pat::Muon), the
+#     beam-spot constraint is the stock one, and the CVH refits fit the inner tracks
+#     and are keyed to the muons (doMuonAssoc), as in the MiniAOD NanoAOD. The
+#     columns of the MiniAOD table that need PF candidates, jets or the lepton MVAs
+#     are not written.
+#     (TkAlUpsilonMuMu has relinked muons from WMass/cmssw#59 on; the central one is
+#     read with nanoAOD_alcarecoTkAlUpsilonMuMu, on the tracks);
 #   * MC: Pileup from slimmedAddPileupInfo, GenPart from prunedGenParticles with the
 #     isolation from packedGenParticles, as in the MiniAOD NanoAOD, and no GenFilter.
 #     nanoAOD_alcarecoFullGen reads the full genParticles instead, for the #54
@@ -381,7 +384,7 @@ from PhysicsTools.NanoAOD.triggerObjects_cff import l1bits as _l1bits
 from PhysicsTools.NanoAOD.genparticles_cff import genIso as _genIso
 
 # the skims whose ALCARECO keeps the relinked muons of their tracks
-_RELINKED_MUONS = ("TkAlJpsiMuMu", "TkAlJpsiX")
+_RELINKED_MUONS = ("TkAlJpsiMuMu", "TkAlJpsiX", "TkAlUpsilonMuMu")
 
 # PATMuonProducer on the relinked muons, without the PF candidate (and its ECAL
 # energy), gen match, MET corrections and muon timing, whose inputs are not in
