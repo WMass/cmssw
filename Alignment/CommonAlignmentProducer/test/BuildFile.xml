@@ -4,6 +4,13 @@
 <use   name="FWCore/Framework"/>
 <use   name="FWCore/ParameterSet"/>
 <use   name="FWCore/ServiceRegistry"/>
+<library file="DstAlcaTestTracks.cc" name="CommonAlignmentProducerDstAlcaTestTracks">
+  <use name="DataFormats/TrackReco"/>
+  <use name="DataFormats/TrackingRecHit"/>
+  <flags EDM_PLUGIN="1"/>
+</library>
+<test name="testDstAlcaConfiguration" command="python ${SCRAM_TEST_PATH}/testDstAlcaConfiguration.py"/>
+<test name="testDstAlcaPersistence" command="bash ${SCRAM_TEST_PATH}/testDstAlcaPersistence.sh"/>
 <library   file="*Rcd*.cpp" name="CommonAlignmentProducerRcdScans">
   <use   name="CondCore/DBOutputService"/>
   <use   name="CondFormats/Alignment"/>

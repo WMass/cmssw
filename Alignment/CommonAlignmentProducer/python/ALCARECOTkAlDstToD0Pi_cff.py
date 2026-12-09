@@ -25,14 +25,14 @@ ALCARECOTkAlDstToD0Pi.GlobalSelector.applyGlobalMuonFilter = False
 ALCARECOTkAlDstToD0Pi.GlobalSelector.applyIsolationtest = False
 
 ALCARECOTkAlDstToD0Pi.ThreeBodyDecaySelector.applyMassrangeFilter = True
-ALCARECOTkAlDstToD0Pi.ThreeBodyDecaySelector.minXMass = 1.89
-ALCARECOTkAlDstToD0Pi.ThreeBodyDecaySelector.maxXMass = 2.13
+ALCARECOTkAlDstToD0Pi.ThreeBodyDecaySelector.minXMass = 1.83
+ALCARECOTkAlDstToD0Pi.ThreeBodyDecaySelector.maxXMass = 2.22
 ALCARECOTkAlDstToD0Pi.ThreeBodyDecaySelector.applyIntermediateMassrangeFilter = True
-ALCARECOTkAlDstToD0Pi.ThreeBodyDecaySelector.minIntermediateMass = 1.75
-ALCARECOTkAlDstToD0Pi.ThreeBodyDecaySelector.maxIntermediateMass = 1.98
+ALCARECOTkAlDstToD0Pi.ThreeBodyDecaySelector.minIntermediateMass = 1.70
+ALCARECOTkAlDstToD0Pi.ThreeBodyDecaySelector.maxIntermediateMass = 2.03
 ALCARECOTkAlDstToD0Pi.ThreeBodyDecaySelector.applyMassDifferenceFilter = True
 ALCARECOTkAlDstToD0Pi.ThreeBodyDecaySelector.minMassDifference = 0.140
-ALCARECOTkAlDstToD0Pi.ThreeBodyDecaySelector.maxMassDifference = 0.152
+ALCARECOTkAlDstToD0Pi.ThreeBodyDecaySelector.maxMassDifference = 0.180
 ALCARECOTkAlDstToD0Pi.ThreeBodyDecaySelector.firstDaughterMass = 0.493677
 ALCARECOTkAlDstToD0Pi.ThreeBodyDecaySelector.secondDaughterMass = 0.139570
 ALCARECOTkAlDstToD0Pi.ThreeBodyDecaySelector.thirdDaughterMass = 0.139570
@@ -46,9 +46,7 @@ ALCARECOTkAlDstToD0Pi.ThreeBodyDecaySelector.numberOfCandidates = cms.uint32(0)
 
 # Persist per-track dE/dx (Harmonic2 strip + pixel-only + joint strip+pixel)
 # for the selected D* daughter tracks, re-keyed onto the cloned
-# ALCARECOTkAlDstToD0Pi track collection. The projection uses each cloned
-# Track's preserved TrackExtraRef.key() to look up the original
-# generalTracks-keyed value.
+# ALCARECOTkAlDstToD0Pi track collection using the explicit originalIndex map.
 from Alignment.CommonAlignmentProducer.alcaDedxJointEstimator_cfi import alcaDedxJointEstimator
 ALCARECOTkAlDstToD0PiDeDxHarmonic2 = cms.EDProducer('DeDxValueMapProjector',
     selectedTracks     = cms.InputTag('ALCARECOTkAlDstToD0Pi'),
@@ -66,31 +64,11 @@ ALCARECOTkAlDstToD0PiDeDxAllHarmonic2 = ALCARECOTkAlDstToD0PiDeDxHarmonic2.clone
 
 # D* candidate collection emitted alongside the track filter. Uses the same
 # mass windows, Q-value cut, and per-track pt cuts as the internal selector,
-# runs on generalTracks with the highPurity flag enforced.
+# runs on the saved selected tracks so daughter TrackRefs survive file output.
 # daughter(0) = K, daughter(1) = pi_hard, daughter(2) = pi_soft (D0 mass can
 # be recomputed offline from daughter(0) + daughter(1)).
-ALCARECOTkAlDstToD0PiResonances = cms.EDProducer('ThreeBodyDecayCandidateProducer',
-    src                  = cms.InputTag('generalTracks'),
-    firstDaughterMass    = cms.double(0.493677),
-    secondDaughterMass   = cms.double(0.139570),
-    thirdDaughterMass    = cms.double(0.139570),
-    firstDaughterPdgId   = cms.int32(321),
-    secondDaughterPdgId  = cms.int32(211),
-    thirdDaughterPdgId   = cms.int32(211),
-    motherPdgId          = cms.int32(413),
-    firstDaughterPtMin   = cms.double(1.0),
-    secondDaughterPtMin  = cms.double(1.0),
-    thirdDaughterPtMin   = cms.double(0.35),
-    minIntermediateMass  = cms.double(1.75),
-    maxIntermediateMass  = cms.double(1.98),
-    minMass              = cms.double(1.89),
-    maxMass              = cms.double(2.13),
-    minMassDifference    = cms.double(0.140),
-    maxMassDifference    = cms.double(0.152),
-    charge               = cms.int32(1),
-    useUnsignedCharge    = cms.bool(True),
-    requireHighPurity    = cms.bool(True),
-)
+from Alignment.CommonAlignmentProducer.DstToD0PiSelection_cff import dstToD0PiCandidates
+ALCARECOTkAlDstToD0PiResonances = dstToD0PiCandidates(ALCARECOTkAlDstToD0Pi)
 
 seqALCARECOTkAlDstToD0Pi = cms.Sequence(ALCARECOTkAlDstToD0PiDCSFilter+
                                         ALCARECOTkAlDstToD0Pi+

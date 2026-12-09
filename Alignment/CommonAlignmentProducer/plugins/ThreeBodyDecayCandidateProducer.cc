@@ -124,7 +124,7 @@ void ThreeBodyDecayCandidateProducer::produce(edm::StreamID,
       const double Epi = std::sqrt(Pi.p()*Pi.p() + secondDaughterMass_*secondDaughterMass_);
       reco::Candidate::LorentzVector p4Pi(Pi.px(), Pi.py(), Pi.pz(), Epi);
       const auto p4D0 = p4K + p4Pi;
-      if (p4D0.mass() < minIntermediateMass_ || p4D0.mass() > maxIntermediateMass_) continue;
+      if (!(p4D0.mass() > minIntermediateMass_ && p4D0.mass() < maxIntermediateMass_)) continue;
 
       for (size_t iPs = 0; iPs < N; ++iPs) {
         if (iPs == iK || iPs == iPi) continue;
@@ -133,16 +133,15 @@ void ThreeBodyDecayCandidateProducer::produce(edm::StreamID,
         if (Ps.charge() != Pi.charge()) continue;
         if (requireHighPurity_ && !Ps.quality(reco::Track::highPurity)) continue;
 
-        int total = K.charge() + Pi.charge() + Ps.charge();
-        if (useUnsignedCharge_) total = std::abs(total);
-        if (total != charge_) continue;
+        const int total = K.charge() + Pi.charge() + Ps.charge();
+        if ((useUnsignedCharge_ ? std::abs(total) : total) != charge_) continue;
 
         const double Eps = std::sqrt(Ps.p()*Ps.p() + thirdDaughterMass_*thirdDaughterMass_);
         reco::Candidate::LorentzVector p4Ps(Ps.px(), Ps.py(), Ps.pz(), Eps);
         const auto p4M = p4D0 + p4Ps;
-        if (p4M.mass() < minMass_ || p4M.mass() > maxMass_) continue;
+        if (!(p4M.mass() > minMass_ && p4M.mass() < maxMass_)) continue;
         const double dm = p4M.mass() - p4D0.mass();
-        if (dm < minMassDifference_ || dm > maxMassDifference_) continue;
+        if (!(dm > minMassDifference_ && dm < maxMassDifference_)) continue;
 
         // Build daughters with signedPdgId convention.
         reco::TrackRef refK(tracks, iK);
@@ -157,7 +156,7 @@ void ThreeBodyDecayCandidateProducer::produce(edm::StreamID,
 
         reco::Candidate::Point vtx(0., 0., 0.);
         reco::VertexCompositeCandidate mother(total, p4M, vtx);
-        mother.setPdgId(signedPdgId(motherPdgId_, useUnsignedCharge_ ? Ps.charge() : charge_));
+        mother.setPdgId(signedPdgId(motherPdgId_, total));
         mother.addDaughter(leafK);
         mother.addDaughter(leafPi);
         mother.addDaughter(leafPs);
