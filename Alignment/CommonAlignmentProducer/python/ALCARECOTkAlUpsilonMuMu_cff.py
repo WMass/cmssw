@@ -41,7 +41,7 @@ ALCARECOTkAlUpsilonMuMuLooseMuons = Alignment.CommonAlignmentProducer.TkAlMuonSe
 # RunIISummer20UL16 MC, set there through customise commands). No charge
 # requirement: the same-sign pairs are kept for the background, as in
 # TkAlJpsiMuMu. Both tracks must be the innerTrack of a loose muon (muonSrc).
-# Both tracks have pT > 2 GeV (provisional, see ALCARECOTkAlUpsilonMuMu below):
+# Both tracks have pT > 0.8 GeV (see ALCARECOTkAlUpsilonMuMu below):
 # applied to the pairs as well, so that no event is stored with a track whose
 # partner failed the track pT cut and hence without a candidate.
 ALCARECOTkAlUpsilonMuMuCandidates = cms.EDProducer('TwoBodyDecayCandidateProducer',
@@ -57,7 +57,7 @@ ALCARECOTkAlUpsilonMuMuCandidates = cms.EDProducer('TwoBodyDecayCandidateProduce
     useUnsignedCharge      = cms.bool(True),
     applyAcoplanarityFilter = cms.bool(False),
     acoplanarDistance      = cms.double(1.0),
-    minDaughterPt          = cms.double(2.0),  ## GeV
+    minDaughterPt          = cms.double(0.8),  ## GeV
 )
 
 ALCARECOTkAlUpsilonMuMuTracks = cms.EDProducer('V0DaughterTrackProducer',
@@ -65,13 +65,12 @@ ALCARECOTkAlUpsilonMuMuTracks = cms.EDProducer('V0DaughterTrackProducer',
 )
 
 import Alignment.CommonAlignmentProducer.AlignmentTrackSelectorWithIndexMap_cfi
-# ptMin = 2 GeV (provisional; 3 GeV in the stock stream): 3 GeV removes the
-# tracks of HLT_Mu7p5_Track2_Upsilon and HLT_Mu7p5_L2Mu2_Upsilon.
+# ptMin = 0.8 GeV, as TkAlJpsiMuMu (3 GeV in the stock stream).
 ALCARECOTkAlUpsilonMuMu = Alignment.CommonAlignmentProducer.AlignmentTrackSelectorWithIndexMap_cfi.AlignmentTrackSelectorWithIndexMap.clone(
     src = cms.InputTag('ALCARECOTkAlUpsilonMuMuTracks'),
     filter = True, ##do not store empty events
     applyBasicCuts = True,
-    ptMin  = 2.,  ##GeV
+    ptMin  = 0.8, ##GeV
     etaMin = -3.5,
     etaMax = 3.5,
     nHitMin = 0,
