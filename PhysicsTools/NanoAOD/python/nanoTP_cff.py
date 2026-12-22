@@ -168,3 +168,91 @@ def customizeNANOTPLowPU(process):
         ),
     )
     return process
+
+def setTnPTrackThreshold(process, minTrackPt):
+    """Change only the generalTracks table. None keeps every reconstructed track."""
+    import math
+    if minTrackPt is None:
+        process.generalTrackTable.cut = ""
+        process.generalTrackTable.doc = "All general tracks"
+    elif math.isfinite(minTrackPt) and minTrackPt >= 0:
+        process.generalTrackTable.cut = f"pt > {minTrackPt:g}"
+        process.generalTrackTable.doc = f"General tracks with pt > {minTrackPt:g} GeV"
+    else:
+        raise ValueError("minTrackPt must be finite and nonnegative, or None")
+    return process
+
+
+def _addUpsilonTriggerLegs2016(process):
+    """Save both objects of the 2016 Mu7p5 + track final mass filters."""
+    from PhysicsTools.NanoAOD.triggerObjects_cff import mksel
+    selections = process.triggerObjectTable.selections
+    selections.UpsilonTrack = cms.PSet(
+        doc=cms.string("HLT track in the 2016 muon plus track Upsilon mass filter"),
+        id=cms.int32(91), sel=cms.string("type(91)"),
+        skipObjectsNotPassingQualityBits=cms.bool(True), qualityBits=cms.VPSet(),
+    )
+    # Keep the existing muon bits (including IsoMu24 and IsoTkMu24).
+    for bit, threshold in enumerate(("2", "3p5", "7"), 11):
+        filt = f"filter('hltMu7p5Track{threshold}UpsilonTrackMassFiltered')"
+        label = f"Mu7p5_Track{threshold}_Upsilon"
+        selections.Muon.qualityBits.append(mksel(filt, label + " muon", bit=bit))
+        selections.UpsilonTrack.qualityBits.append(mksel(filt, label + " track", bit=bit))
+
+
+def customizeLowPtTnP(process, minTrackPt=1.):
+    """Opt in after customizeNANOTP and the PAT miniAOD customisations.
+
+    Keep all reconstructed muons, including standalone-only and failing-ID
+    probes. Leave the separate IsoTrack cleaning unchanged.
+    """
+    # miniAOD rewrites the PAT selector. linkedMuons copies finalMuons.cut
+    # during customizeNANOTP, before this late customisation.
+    for selector in (process.selectedPatMuons, process.finalMuons, process.linkedMuons):
+        selector.cut = cms.string("")
+    process.muonTable.doc = "All reconstructed PAT muons without a pT, eta or ID selection"
+    setTnPTrackThreshold(process, minTrackPt)
+
+    from Configuration.Eras.Modifier_run2_HLTconditions_2016_cff import run2_HLTconditions_2016
+    if process.isUsingModifier(run2_HLTconditions_2016):
+        _addUpsilonTriggerLegs2016(process)
+
+    # BeamSpot_z is already present. Store the transverse position and
+    # slopes too, so that the reference line can be reconstructed.
+    bs = process.beamSpotTable.variables
+    bs.x = Var("x0()", float, doc="Beam spot x at z0 (cm)")
+    bs.y = Var("y0()", float, doc="Beam spot y at z0 (cm)")
+    bs.dxdz = Var("dxdz()", float, doc="Beam line slope dx/dz")
+    bs.dydz = Var("dydz()", float, doc="Beam line slope dy/dz")
+
+    # Keep legacy fields unchanged. In the reco::Track tables, no-argument
+    # dxy() and dz() use the origin, unlike the PAT muon dB values.
+    ipDocs = {
+        "dxyPV": "signed dxy wrt the first PV",
+        "dzPV": "signed dz wrt the first PV",
+        "dxyBS": "signed dxy wrt the beam line at track vz",
+        "dzBS": "signed dz wrt the nominal beam spot (x0,y0,z0)",
+    }
+    for table in (process.muonTable, process.generalTrackTable, process.standaloneMuonTable,
+                  process.standaloneMuonUpdatedAtVtxTable, process.mergedStandaloneMuonTable):
+        isMuon = table is process.muonTable
+        if not isMuon:
+            table.variables.dxy.doc = "Signed dxy wrt the origin (cm)"
+            table.variables.dz.doc = "Signed dz wrt the origin (cm)"
+        label = "tnp" + table.name.value() + "IPs"
+        producer = cms.EDProducer(
+            "TnPMuonImpactParameterProducer" if isMuon else "TnPTrackImpactParameterProducer",
+            src = table.src,
+            vertices = process.vertexTable.pvSrc,
+            beamSpot = process.beamSpotTable.src,
+        )
+        setattr(process, label, producer)
+        process.tnpTrackTablesTask.add(getattr(process, label))
+        if not hasattr(table, "externalVariables"):
+            table.externalVariables = cms.PSet()
+        for field, doc in ipDocs.items():
+            track = "Muon best track" if isMuon else "Track"
+            setattr(table.externalVariables, field, ExtVar(
+                cms.InputTag(label, field), float,
+                doc=f"{track} {doc} (cm), -999 if unavailable", precision=16))
+    return process
